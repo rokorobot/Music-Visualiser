@@ -12,6 +12,7 @@ const App: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [visualizationType, setVisualizationType] = useState<VisualizationType>('particles');
+  const [sensitivity, setSensitivity] = useState(1.0);
 
   const {
     analyserNode,
@@ -55,6 +56,18 @@ const App: React.FC = () => {
     }
   };
 
+  const SENSITIVITY_STEP = 0.1;
+  const MIN_SENSITIVITY = 0.1;
+  const MAX_SENSITIVITY = 3.0;
+
+  const handleSensitivityChange = (direction: 'increase' | 'decrease') => {
+      setSensitivity(prev => {
+          let newValue = direction === 'increase' ? prev + SENSITIVITY_STEP : prev - SENSITIVITY_STEP;
+          newValue = Math.max(MIN_SENSITIVITY, Math.min(MAX_SENSITIVITY, newValue));
+          return parseFloat(newValue.toFixed(2));
+      });
+  };
+
   const MemoizedVisualizer = React.memo(Visualizer);
 
   return (
@@ -72,7 +85,7 @@ const App: React.FC = () => {
         <main className="p-6">
           <div className="aspect-video bg-black rounded-lg relative overflow-hidden ring-1 ring-white/10">
             {analyserNode ? (
-              <MemoizedVisualizer analyserNode={analyserNode} type={visualizationType} />
+              <MemoizedVisualizer analyserNode={analyserNode} type={visualizationType} sensitivity={sensitivity} />
             ) : (
               <div className="absolute inset-0 flex items-center justify-center">
                 <p className="text-gray-500">
@@ -93,12 +106,12 @@ const App: React.FC = () => {
             </div>
           )}
 
-          <div className="mt-6 grid grid-cols-1 md:grid-cols-3 items-center gap-4">
-            <div className="flex justify-center md:justify-start">
+          <div className="mt-6 flex flex-col md:flex-row items-center justify-between gap-4">
+            <div className="flex-shrink-0">
               <FileUpload onFileChange={handleFileChange} disabled={isLoading} />
             </div>
             
-            <div className="flex items-center justify-center gap-4">
+            <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-4">
               {file && (
                 <PlayerControls
                   isPlaying={isPlaying}
@@ -139,11 +152,41 @@ const App: React.FC = () => {
                   >
                     Line
                   </button>
+                  <button
+                    onClick={() => setVisualizationType('geometric')}
+                    className={`px-3 py-1 rounded text-sm transition-colors ${visualizationType === 'geometric' ? 'bg-indigo-600 text-white' : 'hover:bg-gray-600/50 text-gray-300'}`}
+                  >
+                    Geometric
+                  </button>
                 </div>
               </div>
+              {analyserNode && (
+                <div className="flex items-center gap-2">
+                  <span className="text-gray-400 text-sm">Sensitivity:</span>
+                   <div className="bg-gray-700/50 rounded-md p-1 flex items-center gap-1">
+                      <button
+                          onClick={() => handleSensitivityChange('decrease')}
+                          disabled={sensitivity <= MIN_SENSITIVITY}
+                          className="px-2 py-1 rounded text-sm font-bold transition-colors hover:bg-gray-600/50 text-gray-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                          aria-label="Decrease sensitivity"
+                      >
+                        -
+                      </button>
+                      <span className="text-sm font-mono w-8 text-center text-indigo-300">{sensitivity.toFixed(1)}</span>
+                      <button
+                          onClick={() => handleSensitivityChange('increase')}
+                          disabled={sensitivity >= MAX_SENSITIVITY}
+                          className="px-2 py-1 rounded text-sm font-bold transition-colors hover:bg-gray-600/50 text-gray-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                          aria-label="Increase sensitivity"
+                      >
+                        +
+                      </button>
+                   </div>
+                </div>
+              )}
             </div>
 
-            <div className="text-center md:text-right">
+            <div className="flex-shrink-0 text-center md:text-right w-full md:w-auto md:max-w-xs">
               <p className="text-gray-400 truncate text-sm" title={fileName}>
                 {fileName || 'No file selected'}
               </p>

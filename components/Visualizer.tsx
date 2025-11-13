@@ -1,3 +1,4 @@
+
 import React, { useRef, useEffect } from 'react';
 import * as d3 from 'd3';
 import type { VisualizationType } from '../types';
@@ -5,6 +6,7 @@ import type { VisualizationType } from '../types';
 interface VisualizerProps {
   analyserNode: AnalyserNode;
   type: VisualizationType;
+  sensitivity: number;
 }
 
 interface Particle {
@@ -21,10 +23,11 @@ interface Particle {
 
 let particleId = 0;
 
-export const Visualizer: React.FC<VisualizerProps> = ({ analyserNode, type }) => {
+export const Visualizer: React.FC<VisualizerProps> = ({ analyserNode, type, sensitivity }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const animationFrameId = useRef<number>();
   const particlesRef = useRef<Particle[]>([]);
+  const rotationRef = useRef({ bass: 0, mids: 0, treble: 0 });
 
   // Clear SVG and reset states when visualization type changes
   useEffect(() => {
@@ -46,8 +49,8 @@ export const Visualizer: React.FC<VisualizerProps> = ({ analyserNode, type }) =>
       .join('rect')
       .attr('x', (d, i) => i * (barWidth + 1))
       .attr('width', barWidth)
-      .attr('y', d => height - (d / 255) * height)
-      .attr('height', d => (d / 255) * height)
+      .attr('y', d => height - Math.min(height, (d / 255) * height * sensitivity))
+      .attr('height', d => Math.min(height, (d / 255) * height * sensitivity))
       .attr('fill', d => `hsl(${d / 255 * 360 + 180}, 80%, 60%)`);
   };
 
@@ -76,7 +79,7 @@ export const Visualizer: React.FC<VisualizerProps> = ({ analyserNode, type }) =>
       .attr('class', 'center-pulse')
       .attr('cx', centerX)
       .attr('cy', centerY)
-      .attr('r', d => radius(d) * 0.5)
+      .attr('r', d => radius(d) * 0.5 * sensitivity)
       .attr('fill', 'none')
       .attr('stroke', `hsl(${lowFreqAvg / 255 * 360}, 80%, 60%)`)
       .attr('stroke-width', 2);
@@ -84,7 +87,7 @@ export const Visualizer: React.FC<VisualizerProps> = ({ analyserNode, type }) =>
 
     const lineGenerator = d3.lineRadial<number>()
         .angle((d, i) => angle(i))
-        .radius(d => maxRadius * 0.5 + (d / 255) * maxRadius * 0.5)
+        .radius(d => maxRadius * 0.5 + Math.min(maxRadius * 0.5, (d / 255) * maxRadius * 0.5 * sensitivity))
         .curve(d3.curveCatmullRomClosed);
 
     svg.selectAll('path.waveform')
@@ -119,7 +122,7 @@ export const Visualizer: React.FC<VisualizerProps> = ({ analyserNode, type }) =>
                 y: height / 2,
                 vx: Math.cos(angle) * (1 + Math.random() * 2),
                 vy: Math.sin(angle) * (1 + Math.random() * 2),
-                radius: 10 + bassAvg * 15,
+                radius: 10 + bassAvg * 15 * sensitivity,
                 color: `hsl(${240 + Math.random() * 60}, 90%, 70%)`,
                 life: 60,
                 maxLife: 60,
@@ -162,8 +165,8 @@ export const Visualizer: React.FC<VisualizerProps> = ({ analyserNode, type }) =>
             const dy = p.y - height / 2;
             const dist = Math.sqrt(dx * dx + dy * dy);
             if (dist > 1) {
-                p.vx += (dx / dist) * bassAvg * 1.5;
-                p.vy += (dy / dist) * bassAvg * 1.5;
+                p.vx += (dx / dist) * bassAvg * 1.5 * sensitivity;
+                p.vy += (dy / dist) * bassAvg * 1.5 * sensitivity;
             }
         });
     }
@@ -288,7 +291,7 @@ export const Visualizer: React.FC<VisualizerProps> = ({ analyserNode, type }) =>
         })
         .attr('d', item => {
             const points: [number, number][] = [];
-            const amplitude = (item.value / 255) * (height / 4.5) * item.amplitudeMultiplier;
+            const amplitude = (item.value / 255) * (height / 4.5) * item.amplitudeMultiplier * sensitivity;
             const waveYOffset = height / 2;
             const angularFrequency = (2 * Math.PI * item.frequency) / width;
             
@@ -307,13 +310,13 @@ export const Visualizer: React.FC<VisualizerProps> = ({ analyserNode, type }) =>
     // --- Define Generators ---
     const lineGenerator = d3.line<number>()
         .x((d, i) => (i / (bufferLength - 1)) * width)
-        .y(d => height - (d / 255) * height)
+        .y(d => height - Math.min(height, (d / 255) * height * sensitivity))
         .curve(d3.curveBasis);
     
     const areaGenerator = d3.area<number>()
         .x((d, i) => (i / (bufferLength - 1)) * width)
         .y0(height)
-        .y1(d => height - (d / 255) * height)
+        .y1(d => height - Math.min(height, (d / 255) * height * sensitivity))
         .curve(d3.curveBasis);
 
     const linePathData = lineGenerator(data);
@@ -380,6 +383,103 @@ export const Visualizer: React.FC<VisualizerProps> = ({ analyserNode, type }) =>
         .attr('d', d => d);
   };
 
+  const drawGeometric = (svg: d3.Selection<SVGSVGElement, unknown, null, undefined>, dataArray: Uint8Array, width: number, height: number) => {
+    const bufferLength = analyserNode.frequencyBinCount;
+    const centerX = width / 2;
+    const centerY = height / 2;
+    const minDim = Math.min(width, height);
+
+    const bass = d3.mean(dataArray.slice(0, Math.floor(bufferLength * 0.1))) / 255 || 0;
+    const mids = d3.mean(dataArray.slice(Math.floor(bufferLength * 0.1), Math.floor(bufferLength * 0.4))) / 255 || 0;
+    const treble = d3.mean(dataArray.slice(Math.floor(bufferLength * 0.4))) / 255 || 0;
+
+    rotationRef.current.bass += 0.1 + bass * 0.2;
+    rotationRef.current.mids -= 0.15 + mids * 0.3;
+    rotationRef.current.treble += 0.2 + treble * 0.4;
+
+    const shapesData = [
+      { id: 'bass-shape', type: 'square', value: bass, color: '#6366f1', rotation: rotationRef.current.bass, baseSize: minDim * 0.35 },
+      { id: 'mids-shape', type: 'hexagon', value: mids, color: '#a855f7', rotation: rotationRef.current.mids, baseSize: minDim * 0.25 },
+      { id: 'treble-shape', type: 'star', value: treble, color: '#ec4899', rotation: rotationRef.current.treble, baseSize: minDim * 0.1 }
+    ];
+
+    const getPolygonPoints = (sides: number, size: number) => {
+        const points = [];
+        const angleOffset = sides === 4 ? Math.PI / 4 : (sides % 2 === 0 ? Math.PI / sides : -Math.PI / 2);
+        for (let i = 0; i < sides; i++) {
+            const angle = (i / sides) * 2 * Math.PI + angleOffset;
+            points.push([
+                Math.cos(angle) * size,
+                Math.sin(angle) * size
+            ]);
+        }
+        return points.join(' ');
+    };
+
+    const getStarPoints = (points: number, outerSize: number, innerSize: number) => {
+        const angle = Math.PI / points;
+        let starPoints = "";
+        for (let i = 0; i < 2 * points; i++) {
+            const size = (i % 2 === 0) ? outerSize : innerSize;
+            const x = Math.cos(i * angle - Math.PI / 2) * size;
+            const y = Math.sin(i * angle - Math.PI / 2) * size;
+            starPoints += `${x},${y} `;
+        }
+        return starPoints.trim();
+    };
+
+    const shapes = svg.selectAll('g.shape-group')
+        .data(shapesData, d => d.id)
+        .join('g')
+        .attr('class', 'shape-group')
+        .attr('transform', `translate(${centerX}, ${centerY})`);
+
+    shapes.selectAll('polygon')
+        .data(d => [d])
+        .join(
+            enter => enter.append('polygon')
+                .attr('fill', 'none')
+                .attr('points', d => {
+                    const size = d.baseSize;
+                    if (d.type === 'square') return getPolygonPoints(4, size);
+                    if (d.type === 'hexagon') return getPolygonPoints(6, size);
+                    if (d.type === 'star') return getStarPoints(5, size, size * 0.5);
+                    return '';
+                }),
+            update => update,
+            exit => exit.remove()
+        )
+        .transition()
+        .duration(50)
+        .ease(d3.easeLinear)
+        .attr('stroke', d => {
+            const hsl = d3.hsl(d.color);
+            hsl.l = 0.6 + d.value * 0.3;
+            return hsl.toString();
+        })
+        .attr('stroke-width', d => 2 + d.value * 5 * sensitivity)
+        .attr('stroke-dasharray', d => d.type === 'star' && d.value > 0.7 ? '4 4' : 'none')
+        .attr('transform', d => `rotate(${d.rotation})`)
+        .attrTween('points', function(d) {
+            const currentPoints = d3.select(this).attr('points');
+            const size = d.baseSize + d.value * (minDim * 0.15) * sensitivity;
+            let targetPoints;
+
+            if (d.type === 'square') {
+                targetPoints = getPolygonPoints(4, size);
+            } else if (d.type === 'hexagon') {
+                targetPoints = getPolygonPoints(6, size);
+            } else if (d.type === 'star') {
+                const outerRadius = size;
+                const innerRadius = size * 0.5;
+                targetPoints = getStarPoints(5, outerRadius, innerRadius);
+            } else {
+                targetPoints = '';
+            }
+            return d3.interpolateString(currentPoints, targetPoints);
+        });
+  };
+
 
   useEffect(() => {
     const svg = d3.select(svgRef.current);
@@ -401,6 +501,8 @@ export const Visualizer: React.FC<VisualizerProps> = ({ analyserNode, type }) =>
         drawWave(svg, dataArray, width, height, time);
       } else if (type === 'line') {
         drawLine(svg, dataArray, width, height);
+      } else if (type === 'geometric') {
+        drawGeometric(svg, dataArray, width, height);
       }
       
       animationFrameId.current = requestAnimationFrame(renderFrame);
@@ -413,7 +515,7 @@ export const Visualizer: React.FC<VisualizerProps> = ({ analyserNode, type }) =>
         cancelAnimationFrame(animationFrameId.current);
       }
     };
-  }, [analyserNode, type]);
+  }, [analyserNode, type, sensitivity]);
 
   return <svg ref={svgRef} width="100%" height="100%" />;
 };

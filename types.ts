@@ -1,2 +1,2 @@
 
-export type VisualizationType = 'bars' | 'circular' | 'particles' | 'wave' | 'line';
+export type VisualizationType = 'bars' | 'circular' | 'particles' | 'wave' | 'line' | 'geometric';
