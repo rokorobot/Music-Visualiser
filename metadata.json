@@ -1,0 +1,5 @@
+{
+  "name": "Music Visualizer",
+  "description": "An interactive web application that generates captivating graphical visualizations in real-time from uploaded MP3 music files. Experience your music through dynamic waveforms and vibrant graphical representations of tone, rhythm, and tempo.",
+  "requestFramePermissions": []
+}
